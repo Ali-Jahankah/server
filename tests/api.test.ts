@@ -5,6 +5,8 @@ import request from 'supertest';
 import { app } from '../src/app.js';
 import { User } from '../src/models/User.js';
 import { Incident } from '../src/models/Incident.js';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 
 let mongo: MongoMemoryServer;
 
@@ -40,6 +42,40 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('only assigns incidents to existing support staff', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Reporter', email: 'reporter@campus.ac.uk', password: 'Password123!'
+    });
+    const created = await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${reporter.body.token}`)
+      .send({
+        title: 'Printer is unavailable',
+        description: 'The printer in the study area is not responding.',
+        category: 'Hardware',
+        priority: 'Medium',
+        contactPreference: 'Email'
+      });
+
+    const staff = await User.create({
+      name: 'Support Agent',
+      email: 'support@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'staff'
+    });
+    const staffToken = jwt.sign({ id: String(staff._id), role: 'staff' }, 'test-secret');
+    const student = await User.findOne({ email: 'reporter@campus.ac.uk' });
+
+    const invalidAssignment = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ assignedTo: String(student?._id) });
+    expect(invalidAssignment.status).toBe(400);
+
+    const validAssignment = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ assignedTo: String(staff._id) });
+    expect(validAssignment.status).toBe(200);
+  });
+
   it('rejects invalid filters and pagination values', async () => {
     const user = await request(app).post('/api/auth/register').send({
       name: 'Filter Student', email: 'filter@campus.ac.uk', password: 'Password123!'
