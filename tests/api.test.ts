@@ -42,6 +42,39 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('requires incidents to move through the supported status workflow', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Workflow Reporter', email: 'workflow@campus.ac.uk', password: 'Password123!'
+    });
+    const created = await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${reporter.body.token}`)
+      .send({
+        title: 'Unable to print coursework',
+        description: 'The campus printer does not accept print jobs from my laptop.',
+        category: 'Hardware',
+        priority: 'Medium',
+        contactPreference: 'Email'
+      });
+    const support = await User.create({
+      name: 'Workflow Agent',
+      email: 'workflow-support@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'staff'
+    });
+    const supportToken = jwt.sign({ id: String(support._id), role: 'staff' }, 'test-secret');
+
+    const invalidMove = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${supportToken}`)
+      .send({ status: 'Closed' });
+    expect(invalidMove.status).toBe(400);
+
+    const validMove = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${supportToken}`)
+      .send({ status: 'In Progress' });
+    expect(validMove.status).toBe(200);
+    expect(validMove.body.status).toBe('In Progress');
+  });
+
   it('only assigns incidents to existing support staff', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Reporter', email: 'reporter@campus.ac.uk', password: 'Password123!'

@@ -26,6 +26,13 @@ function ownerId(value: unknown): string {
   return String(value);
 }
 
+const statusTransitions: Record<string, string[]> = {
+  Open: ['In Progress'],
+  'In Progress': ['Resolved'],
+  Resolved: ['Closed'],
+  Closed: []
+};
+
 export async function createIncident(req: Request, res: Response) {
   const incident = await Incident.create({ ...req.body, reportedBy: req.user?.id });
   await IncidentHistory.create({
@@ -88,11 +95,11 @@ export async function updateIncident(req: Request, res: Response) {
     }
   }
 
-  if (req.body.status === 'Closed' && incident.status !== 'Resolved') {
-    return res.status(400).json({ message: 'An incident must be resolved before it can be closed' });
-  }
-  if (incident.status === 'Closed' && req.body.status && req.body.status !== 'Closed') {
-    return res.status(400).json({ message: 'A closed incident cannot be reopened' });
+  if (req.body.status && req.body.status !== incident.status &&
+    !statusTransitions[incident.status].includes(req.body.status)) {
+    return res.status(400).json({
+      message: `An incident cannot move from ${incident.status} to ${req.body.status}`
+    });
   }
 
   const changes: Record<string, unknown> = {};
