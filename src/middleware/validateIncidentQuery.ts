@@ -1,0 +1,25 @@
+import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+
+const incidentQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  status: z.enum(['Open', 'In Progress', 'Resolved', 'Closed']).optional(),
+  category: z.enum(['Accounts', 'Network', 'Hardware', 'Software', 'Learning Systems']).optional(),
+  priority: z.enum(['Low', 'Medium', 'High', 'Critical']).optional(),
+  search: z.string().max(120).optional()
+});
+
+export function validateIncidentQuery(req: Request, res: Response, next: NextFunction) {
+  const result = incidentQuerySchema.safeParse(req.query);
+  if (!result.success) {
+    return res.status(400).json({
+      message: 'Invalid incident search filters',
+      errors: result.error.issues.map((issue) => ({
+        field: issue.path.join('.'),
+        message: issue.message
+      }))
+    });
+  }
+  next();
+}

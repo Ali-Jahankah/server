@@ -40,6 +40,20 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('rejects invalid filters and pagination values', async () => {
+    const user = await request(app).post('/api/auth/register').send({
+      name: 'Filter Student', email: 'filter@campus.ac.uk', password: 'Password123!'
+    });
+
+    const badStatus = await request(app).get('/api/incidents?status=Waiting')
+      .set('Authorization', `Bearer ${user.body.token}`);
+    expect(badStatus.status).toBe(400);
+
+    const badPage = await request(app).get('/api/incidents?page=0')
+      .set('Authorization', `Bearer ${user.body.token}`);
+    expect(badPage.status).toBe(400);
+  });
+
   it('creates an incident and prevents another student from viewing it', async () => {
     const first = await request(app).post('/api/auth/register').send({
       name: 'First Student', email: 'first@campus.ac.uk', password: 'Password123!'
