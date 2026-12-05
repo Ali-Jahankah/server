@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { Types } from 'mongoose';
 import { Incident } from '../models/Incident.js';
 import { IncidentHistory } from '../models/IncidentHistory.js';
+import { User } from '../models/User.js';
 
 export const createIncidentSchema = z.object({
   title: z.string().min(5).max(120),
@@ -75,6 +77,16 @@ export async function getIncident(req: Request, res: Response) {
 export async function updateIncident(req: Request, res: Response) {
   const incident = await Incident.findById(req.params.id);
   if (!incident) return res.status(404).json({ message: 'Incident not found' });
+
+  if (req.body.assignedTo) {
+    if (!Types.ObjectId.isValid(req.body.assignedTo)) {
+      return res.status(400).json({ message: 'Assigned staff member is invalid' });
+    }
+    const assignedUser = await User.findById(req.body.assignedTo);
+    if (!assignedUser || !['staff', 'admin'].includes(assignedUser.role)) {
+      return res.status(400).json({ message: 'Incidents can only be assigned to support staff' });
+    }
+  }
 
   if (req.body.status === 'Closed' && incident.status !== 'Resolved') {
     return res.status(400).json({ message: 'An incident must be resolved before it can be closed' });
