@@ -60,6 +60,34 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('returns incidents in the requested date order', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Sort Reporter', email: 'sort@campus.ac.uk', password: 'Password123!'
+    });
+    const token = `Bearer ${reporter.body.token}`;
+    const makeIncident = (title: string) => request(app).post('/api/incidents')
+      .set('Authorization', token)
+      .send({
+        title,
+        description: 'A detailed example incident to verify list sorting behaviour.',
+        category: 'Software',
+        priority: 'Low',
+        contactPreference: 'Email'
+      });
+
+    await makeIncident('First reported issue');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await makeIncident('Second reported issue');
+
+    const response = await request(app).get('/api/incidents?sortBy=createdAt&sortOrder=asc')
+      .set('Authorization', token);
+    expect(response.status).toBe(200);
+    expect(response.body.incidents.map((incident: { title: string }) => incident.title)).toEqual([
+      'First reported issue',
+      'Second reported issue'
+    ]);
+  });
+
   it('rejects empty support updates', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Update Reporter', email: 'update@campus.ac.uk', password: 'Password123!'

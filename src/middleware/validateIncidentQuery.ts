@@ -7,7 +7,9 @@ const incidentQuerySchema = z.object({
   status: z.enum(['Open', 'In Progress', 'Resolved', 'Closed']).optional(),
   category: z.enum(['Accounts', 'Network', 'Hardware', 'Software', 'Learning Systems']).optional(),
   priority: z.enum(['Low', 'Medium', 'High', 'Critical']).optional(),
-  search: z.string().max(120).optional()
+  search: z.string().max(120).optional(),
+  sortBy: z.enum(['createdAt', 'updatedAt']).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional()
 });
 
 export function validateIncidentQuery(req: Request, res: Response, next: NextFunction) {
