@@ -56,12 +56,14 @@ export async function listIncidents(req: Request, res: Response) {
   if (typeof req.query.search === 'string' && req.query.search.trim()) {
     filter.$text = { $search: req.query.search.trim() };
   }
+  const sortBy = req.query.sortBy === 'updatedAt' ? 'updatedAt' : 'createdAt';
+  const sortOrder = req.query.sortOrder === 'asc' ? 1 : -1;
 
   const [incidents, total] = await Promise.all([
     Incident.find(filter)
       .populate('reportedBy', 'name email department')
       .populate('assignedTo', 'name email department')
-      .sort({ createdAt: -1 })
+      .sort({ [sortBy]: sortOrder })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
