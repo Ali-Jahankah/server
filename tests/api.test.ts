@@ -42,6 +42,34 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('rejects empty support updates', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Update Reporter', email: 'update@campus.ac.uk', password: 'Password123!'
+    });
+    const created = await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${reporter.body.token}`)
+      .send({
+        title: 'Course software crashes',
+        description: 'The application closes whenever I open the submitted coursework.',
+        category: 'Software',
+        priority: 'High',
+        contactPreference: 'Email'
+      });
+    const support = await User.create({
+      name: 'Update Agent',
+      email: 'update-support@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'staff'
+    });
+    const supportToken = jwt.sign({ id: String(support._id), role: 'staff' }, 'test-secret');
+
+    const response = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${supportToken}`)
+      .send({});
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/at least one/i);
+  });
+
   it('requires incidents to move through the supported status workflow', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Workflow Reporter', email: 'workflow@campus.ac.uk', password: 'Password123!'
