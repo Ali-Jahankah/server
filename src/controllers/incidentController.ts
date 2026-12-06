@@ -82,6 +82,9 @@ export async function getIncident(req: Request, res: Response) {
 }
 
 export async function updateIncident(req: Request, res: Response) {
+  if (Object.keys(req.body).length === 0) {
+    return res.status(400).json({ message: 'Provide at least one incident change' });
+  }
   const incident = await Incident.findById(req.params.id);
   if (!incident) return res.status(404).json({ message: 'Incident not found' });
 
