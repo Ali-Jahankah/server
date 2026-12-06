@@ -60,6 +60,29 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('summarises only the signed-in student incidents on the dashboard', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Dashboard Student', email: 'dashboard@campus.ac.uk', password: 'Password123!'
+    });
+    await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${reporter.body.token}`)
+      .send({
+        title: 'Cannot open course files',
+        description: 'The course files return an error when I access them on campus.',
+        category: 'Software',
+        priority: 'High',
+        contactPreference: 'Email'
+      });
+
+    const response = await request(app).get('/api/dashboard')
+      .set('Authorization', `Bearer ${reporter.body.token}`);
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(1);
+    expect(response.body.open).toBe(1);
+    expect(response.body.priorities).toContainEqual({ name: 'High', value: 1 });
+    expect(response.body.categories).toContainEqual({ name: 'Software', value: 1 });
+  });
+
   it('returns incidents in the requested date order', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Sort Reporter', email: 'sort@campus.ac.uk', password: 'Password123!'
