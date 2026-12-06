@@ -26,6 +26,24 @@ afterAll(async () => {
 });
 
 describe('authentication API', () => {
+  it('rejects blank profile names and trims valid updates', async () => {
+    const registered = await request(app).post('/api/auth/register').send({
+      name: 'Profile Student', email: 'profile@campus.ac.uk', password: 'Password123!'
+    });
+
+    const invalid = await request(app).patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${registered.body.token}`)
+      .send({ name: '   ', department: 'Science' });
+    expect(invalid.status).toBe(400);
+
+    const valid = await request(app).patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${registered.body.token}`)
+      .send({ name: '  Profile Updated  ', department: ' Science ' });
+    expect(valid.status).toBe(200);
+    expect(valid.body.name).toBe('Profile Updated');
+    expect(valid.body.department).toBe('Science');
+  });
+
   it('registers a student and rejects a short password', async () => {
     const invalid = await request(app).post('/api/auth/register').send({
       name: 'Test Student', email: 'test@campus.ac.uk', password: 'short'

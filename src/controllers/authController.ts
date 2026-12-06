@@ -16,6 +16,11 @@ export const loginSchema = z.object({
   password: z.string().min(1)
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  department: z.string().trim().max(80).optional()
+});
+
 function tokenFor(user: { _id: unknown; role: string }) {
   return jwt.sign(
     { id: String(user._id), role: user.role },
