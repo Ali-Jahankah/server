@@ -1,20 +1,34 @@
 import { Request, Response } from 'express';
+import { Types } from 'mongoose';
 import { Incident } from '../models/Incident.js';
 
 export async function dashboard(req: Request, res: Response) {
-  const filter = req.user?.role === 'student' ? { reportedBy: req.user.id } : {};
-  const [total, open, inProgress, resolved, closed, priorities, categories] = await Promise.all([
-    Incident.countDocuments(filter),
-    Incident.countDocuments({ ...filter, status: 'Open' }),
-    Incident.countDocuments({ ...filter, status: 'In Progress' }),
-    Incident.countDocuments({ ...filter, status: 'Resolved' }),
-    Incident.countDocuments({ ...filter, status: 'Closed' }),
-    Incident.aggregate([{ $match: filter }, { $group: { _id: '$priority', count: { $sum: 1 } } }]),
-    Incident.aggregate([{ $match: filter }, { $group: { _id: '$category', count: { $sum: 1 } } }])
+  const filter = req.user?.role === 'student'
+    ? { reportedBy: new Types.ObjectId(req.user.id) }
+    : {};
+  const [summary] = await Incident.aggregate([
+    { $match: filter },
+    {
+      $facet: {
+        statuses: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+        priorities: [{ $group: { _id: '$priority', count: { $sum: 1 } } }],
+        categories: [{ $group: { _id: '$category', count: { $sum: 1 } } }]
+      }
+    }
   ]);
+  const statusCount = (status: string) =>
+    summary.statuses.find((item: { _id: string; count: number }) => item._id === status)?.count || 0;
+  const open = statusCount('Open');
+  const inProgress = statusCount('In Progress');
+  const resolved = statusCount('Resolved');
+  const closed = statusCount('Closed');
   res.json({
-    total, open, inProgress, resolved, closed,
-    priorities: priorities.map((item) => ({ name: item._id, value: item.count })),
-    categories: categories.map((item) => ({ name: item._id, value: item.count }))
+    total: open + inProgress + resolved + closed,
+    open,
+    inProgress,
+    resolved,
+    closed,
+    priorities: summary.priorities.map((item: { _id: string; count: number }) => ({ name: item._id, value: item.count })),
+    categories: summary.categories.map((item: { _id: string; count: number }) => ({ name: item._id, value: item.count }))
   });
 }
