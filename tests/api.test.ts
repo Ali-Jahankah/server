@@ -26,6 +26,18 @@ afterAll(async () => {
   await mongo.stop();
 });
 
+describe('CORS configuration', () => {
+  it('allows the Vite fallback port', async () => {
+    const response = await request(app)
+      .options('/api/auth/login')
+      .set('Origin', 'http://localhost:5174')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type');
+
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:5174');
+  });
+});
+
 describe('authentication API', () => {
   it('changes a password only after checking the current password', async () => {
     const registered = await request(app).post('/api/auth/register').send({
