@@ -10,4 +10,4 @@ incidentRoutes.get('/', validateIncidentQuery, listIncidents);
 incidentRoutes.post('/', validateBody(createIncidentSchema), createIncident);
 incidentRoutes.get('/:id', getIncident);
 incidentRoutes.patch('/:id', requireSupport, validateBody(updateIncidentSchema), updateIncident);
-incidentRoutes.get('/:id/history', getHistory);
+incidentRoutes.get('/:id/history', validateIncidentQuery, getHistory);

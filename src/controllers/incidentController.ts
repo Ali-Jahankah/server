@@ -130,8 +130,18 @@ export async function getHistory(req: Request, res: Response) {
   if (req.user?.role === 'student' && ownerId(incident.reportedBy) !== req.user.id) {
     return res.status(403).json({ message: 'You cannot access this incident' });
   }
-  const history = await IncidentHistory.find({ incident: incident._id })
-    .populate('actor', 'name role')
-    .sort({ createdAt: -1 });
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+  const [history, total] = await Promise.all([
+    IncidentHistory.find({ incident: incident._id })
+      .populate('actor', 'name role')
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+    IncidentHistory.countDocuments({ incident: incident._id })
+  ]);
+  if (req.query.page !== undefined || req.query.limit !== undefined) {
+    return res.json({ history, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  }
   res.json(history);
 }
