@@ -13,7 +13,11 @@ const incidentQuerySchema = z.object({
 });
 
 export function validateIncidentQuery(req: Request, res: Response, next: NextFunction) {
-  const result = incidentQuerySchema.safeParse(req.query);
+  const query = { ...req.query };
+  for (const field of ['status', 'category', 'priority', 'sortBy', 'sortOrder'] as const) {
+    if (query[field] === '') delete query[field];
+  }
+  const result = incidentQuerySchema.safeParse(query);
   if (!result.success) {
     return res.status(400).json({
       message: 'Invalid incident search filters',
