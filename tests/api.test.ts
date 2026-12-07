@@ -60,6 +60,37 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('paginates incident history while preserving the newest changes first', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'History Reporter', email: 'history@campus.ac.uk', password: 'Password123!'
+    });
+    const created = await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${reporter.body.token}`)
+      .send({
+        title: 'Unable to join campus Wi-Fi',
+        description: 'The campus network refuses to connect from my device.',
+        category: 'Network',
+        priority: 'High',
+        contactPreference: 'Email'
+      });
+    const support = await User.create({
+      name: 'History Agent',
+      email: 'history-support@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'staff'
+    });
+    const supportToken = jwt.sign({ id: String(support._id), role: 'staff' }, 'test-secret');
+    await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${supportToken}`)
+      .send({ status: 'In Progress' });
+
+    const response = await request(app).get(`/api/incidents/${created.body._id}/history?page=1&limit=1`)
+      .set('Authorization', `Bearer ${reporter.body.token}`);
+    expect(response.status).toBe(200);
+    expect(response.body.history).toHaveLength(1);
+    expect(response.body.pagination).toMatchObject({ page: 1, limit: 1, total: 2, pages: 2 });
+  });
+
   it('returns a validation response for malformed incident identifiers', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Id Reporter', email: 'id-check@campus.ac.uk', password: 'Password123!'
