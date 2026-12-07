@@ -60,6 +60,17 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('returns a validation response for malformed incident identifiers', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Id Reporter', email: 'id-check@campus.ac.uk', password: 'Password123!'
+    });
+
+    const response = await request(app).get('/api/incidents/not-an-object-id')
+      .set('Authorization', `Bearer ${reporter.body.token}`);
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('The submitted record information is invalid');
+  });
+
   it('summarises only the signed-in student incidents on the dashboard', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'Dashboard Student', email: 'dashboard@campus.ac.uk', password: 'Password123!'
