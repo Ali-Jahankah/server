@@ -12,10 +12,11 @@ async function start() {
   let memoryServer: MongoMemoryServer | undefined;
   try {
     await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/campus_service_desk');
+    console.log(`Connected to MongoDB database "${mongoose.connection.name}"`);
   } catch {
     memoryServer = await MongoMemoryServer.create();
     await mongoose.connect(memoryServer.getUri());
-    console.log('Using local in-memory MongoDB because a local MongoDB service was unavailable');
+    console.log(`Connected to in-memory MongoDB database "${mongoose.connection.name}"`);
     const passwordHash = await bcrypt.hash('Password123!', 12);
     const student = await User.create({ name: 'Alex Student', email: 'student@campus.ac.uk', passwordHash, role: 'student', department: 'Computer Science' });
     const staff = await User.create({ name: 'Sam Technician', email: 'staff@campus.ac.uk', passwordHash, role: 'staff', department: 'IT Service Desk' });

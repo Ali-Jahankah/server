@@ -5,6 +5,7 @@ import request from 'supertest';
 import { app } from '../src/app.js';
 import { User } from '../src/models/User.js';
 import { Incident } from '../src/models/Incident.js';
+import { IncidentHistory } from '../src/models/IncidentHistory.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
@@ -17,7 +18,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Incident.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Incident.deleteMany({}), IncidentHistory.deleteMany({})]);
 });
 
 afterAll(async () => {
@@ -26,6 +27,25 @@ afterAll(async () => {
 });
 
 describe('authentication API', () => {
+  it('changes a password only after checking the current password', async () => {
+    const registered = await request(app).post('/api/auth/register').send({
+      name: 'Password Student', email: 'password@campus.ac.uk', password: 'Password123!'
+    });
+
+    const invalid = await request(app).patch('/api/auth/password')
+      .set('Authorization', `Bearer ${registered.body.token}`)
+      .send({ currentPassword: 'wrong-password', newPassword: 'NewPassword456!' });
+    expect(invalid.status).toBe(400);
+
+    const changed = await request(app).patch('/api/auth/password')
+      .set('Authorization', `Bearer ${registered.body.token}`)
+      .send({ currentPassword: 'Password123!', newPassword: 'NewPassword456!' });
+    expect(changed.status).toBe(200);
+    const login = await request(app).post('/api/auth/login')
+      .send({ email: 'password@campus.ac.uk', password: 'NewPassword456!' });
+    expect(login.status).toBe(200);
+  });
+
   it('rejects blank profile names and trims valid updates', async () => {
     const registered = await request(app).post('/api/auth/register').send({
       name: 'Profile Student', email: 'profile@campus.ac.uk', password: 'Password123!'
@@ -60,6 +80,86 @@ describe('authentication API', () => {
 });
 
 describe('incident API', () => {
+  it('supports student, staff and admin incident workflows end to end', async () => {
+    const student = await request(app).post('/api/auth/register').send({
+      name: 'Workflow Student', email: 'workflow-student@campus.ac.uk', password: 'Password123!'
+    });
+    const staffRecord = await User.create({
+      name: 'Workflow Technician',
+      email: 'workflow-technician@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'staff'
+    });
+    const adminRecord = await User.create({
+      name: 'Workflow Admin',
+      email: 'workflow-admin@campus.ac.uk',
+      passwordHash: await bcrypt.hash('Password123!', 4),
+      role: 'admin'
+    });
+
+    const [staffLogin, adminLogin] = await Promise.all([
+      request(app).post('/api/auth/login').send({ email: staffRecord.email, password: 'Password123!' }),
+      request(app).post('/api/auth/login').send({ email: adminRecord.email, password: 'Password123!' })
+    ]);
+    expect(staffLogin.body.user.role).toBe('staff');
+    expect(adminLogin.body.user.role).toBe('admin');
+
+    const supportResponse = await request(app).get('/api/auth/support')
+      .set('Authorization', `Bearer ${adminLogin.body.token}`);
+    const technician = supportResponse.body.find((person: { email: string }) => person.email === staffRecord.email);
+    expect(technician.id).toBe(String(staffRecord._id));
+
+    const created = await request(app).post('/api/incidents')
+      .set('Authorization', `Bearer ${student.body.token}`)
+      .send({
+        title: 'Unable to access lab software',
+        description: 'The application in the computer lab will not open after login.',
+        category: 'Software',
+        priority: 'High',
+        contactPreference: 'Email'
+      });
+    expect(created.status).toBe(201);
+
+    const assigned = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${adminLogin.body.token}`)
+      .send({ assignedTo: technician.id, status: 'In Progress' });
+    expect(assigned.status).toBe(200);
+    expect(String(assigned.body.assignedTo)).toBe(technician.id);
+
+    const resolved = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${staffLogin.body.token}`)
+      .send({ status: 'Resolved', resolutionNotes: 'Reinstalled the software and tested the lab account.' });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.status).toBe('Resolved');
+
+    const closed = await request(app).patch(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${adminLogin.body.token}`)
+      .send({ status: 'Closed' });
+    expect(closed.status).toBe(200);
+
+    const studentIncident = await request(app).get(`/api/incidents/${created.body._id}`)
+      .set('Authorization', `Bearer ${student.body.token}`);
+    expect(studentIncident.body.status).toBe('Closed');
+    expect(studentIncident.body.resolutionNotes).toContain('Reinstalled');
+
+    const history = await request(app).get(`/api/incidents/${created.body._id}/history?page=1&limit=10`)
+      .set('Authorization', `Bearer ${student.body.token}`);
+    expect(history.body.history).toHaveLength(4);
+  });
+
+  it('accepts empty optional filters from the client incident list', async () => {
+    const reporter = await request(app).post('/api/auth/register').send({
+      name: 'Empty Filter Student', email: 'empty-filter@campus.ac.uk', password: 'Password123!'
+    });
+
+    const response = await request(app)
+      .get('/api/incidents?status=&category=&priority=&search=&page=1&limit=10')
+      .set('Authorization', `Bearer ${reporter.body.token}`);
+    expect(response.status).toBe(200);
+    expect(response.body.incidents).toEqual([]);
+    expect(response.body.pagination).toMatchObject({ page: 1, limit: 10, total: 0 });
+  });
+
   it('paginates incident history while preserving the newest changes first', async () => {
     const reporter = await request(app).post('/api/auth/register').send({
       name: 'History Reporter', email: 'history@campus.ac.uk', password: 'Password123!'

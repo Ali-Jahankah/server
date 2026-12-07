@@ -21,6 +21,11 @@ export const updateProfileSchema = z.object({
   department: z.string().trim().max(80).optional()
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(72),
+  newPassword: z.string().min(8).max(72)
+});
+
 function tokenFor(user: { _id: unknown; role: string }) {
   return jwt.sign(
     { id: String(user._id), role: user.role },
@@ -73,7 +78,26 @@ export async function updateProfile(req: Request, res: Response) {
   res.json({ id: user._id, name: user.name, email: user.email, role: user.role, department: user.department });
 }
 
+export async function changePassword(req: Request, res: Response) {
+  const user = await User.findById(req.user?.id).select('+passwordHash');
+  if (!user || !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) {
+    return res.status(400).json({ message: 'Current password is incorrect' });
+  }
+  if (req.body.currentPassword === req.body.newPassword) {
+    return res.status(400).json({ message: 'Choose a different password' });
+  }
+  user.passwordHash = await bcrypt.hash(req.body.newPassword, 12);
+  await user.save();
+  res.json({ message: 'Password updated' });
+}
+
 export async function listSupport(req: Request, res: Response) {
   const users = await User.find({ role: { $in: ['staff', 'admin'] } }).select('name email role department');
-  res.json(users);
+  res.json(users.map((user) => ({
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    department: user.department
+  })));
 }
